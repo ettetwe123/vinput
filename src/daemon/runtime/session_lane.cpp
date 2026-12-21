@@ -198,12 +198,22 @@ bool SessionLane::IsIdle() const noexcept {
   return phase_ == LanePhase::Idle;
 }
 
-bool SessionLane::BeginAudioCapture(std::uint64_t token, const std::string& target, bool is_command,
+vinput::daemon::audio::AudioInputSource* SessionLane::ActiveAudioSource() const noexcept {
+  return attempt_.audio_source != nullptr ? attempt_.audio_source.get() : deps_.audio_source;
+}
+
+bool SessionLane::IsImmediateInject(vinput::client::InjectStage stage,
+                                    std::string_view scene_id) noexcept {
+  return stage == vinput::client::InjectStage::Partial || scene_id.empty();
+}
+
+bool SessionLane::BeginAudioCapture(vinput::daemon::audio::AudioInputSource* source,
+                                    std::uint64_t token, const std::string& target, bool is_command,
                                     std::string* error_out) {
-  if (deps_.audio_source == nullptr) {
+  if (source == nullptr) {
     return true;
   }
-  deps_.audio_source->SetNotifyFd(notify_fd_);
+  source->SetNotifyFd(notify_fd_);
   std::string capture_error;
   auto on_first = [this, token](int64_t ts_ns) {
     PostInboxEvent(FirstBufferEvent{.token = token, .timestamp_ns = ts_ns});
@@ -211,7 +221,7 @@ bool SessionLane::BeginAudioCapture(std::uint64_t token, const std::string& targ
   auto on_err = [this, token](std::string_view err) {
     PostInboxEvent(AudioErrorEvent{.token = token, .error = std::string(err)});
   };
-  if (deps_.audio_source->Begin(target, std::move(on_first), std::move(on_err), &capture_error)) {
+  if (source->Begin(target, std::move(on_first), std::move(on_err), &capture_error)) {
     return true;
   }
   std::string message =
@@ -226,14 +236,19 @@ bool SessionLane::BeginAudioCapture(std::uint64_t token, const std::string& targ
   return false;
 }
 
-DbusService::MethodResult SessionLane::Start(bool ime, bool is_command,
-                                             const std::string& selected_text,
-                                             const std::string& capture_device,
-                                             const std::string& default_scene_id) {
+DbusService::MethodResult
+SessionLane::Start(bool ime, bool is_command, const std::string& selected_text,
+                   const std::string& capture_device, const std::string& default_scene_id,
+                   std::unique_ptr<vinput::daemon::audio::AudioInputSource> audio_source_override) {
   {
     const std::scoped_lock lock(worker_mutex_);
     if (shutting_down_) {
       return DbusService::MethodResult::Failure(_("daemon is shutting down"));
+    }
+    if (order_in_flight_) {
+      VLOG_DEBUG("start rejected (previous recognition order still unwinding)");
+      return DbusService::MethodResult::Failure(
+          _("Voice input daemon is busy. Please wait for the current request to finish."));
     }
   }
   if (phase_ != LanePhase::Idle) {
@@ -248,10 +263,12 @@ DbusService::MethodResult SessionLane::Start(bool ime, bool is_command,
 
   audio_buffer_.Reset(static_cast<float>(settings.asr.inputGain));
 
+  auto* active_source =
+      audio_source_override != nullptr ? audio_source_override.get() : deps_.audio_source;
   const std::string target =
       capture_device.empty() ? settings.global.captureDevice : capture_device;
   std::string capture_error;
-  if (!BeginAudioCapture(token, target, is_command, &capture_error)) {
+  if (!BeginAudioCapture(active_source, token, target, is_command, &capture_error)) {
     return DbusService::MethodResult::Failure(capture_error);
   }
 
@@ -262,6 +279,8 @@ DbusService::MethodResult SessionLane::Start(bool ime, bool is_command,
   attempt_.selected_text = selected_text;
   attempt_.default_scene_id = default_scene_id;
   attempt_.settings = settings;
+  attempt_.warn_on_clipped_head = (audio_source_override == nullptr) && deps_.warn_on_clipped_head;
+  attempt_.audio_source = std::move(audio_source_override);
   attempt_.start_received_at = start_at;
   attempt_.connect_returned_at = Clock::now();
   phase_ = LanePhase::Starting;
@@ -314,8 +333,8 @@ DbusService::MethodResult SessionLane::Cancel(bool ime, bool commit_raw_text) {
   case LanePhase::Recording:
   case LanePhase::Stopping:
     attempt_.ime = ime;
-    if (deps_.audio_source != nullptr) {
-      deps_.audio_source->Abort();
+    if (auto* source = ActiveAudioSource(); source != nullptr) {
+      source->Abort();
     }
     RestoreDuckerIfNeeded();
     RetireSession(std::move(attempt_.asr_session));
@@ -372,6 +391,10 @@ DbusService::MethodResult SessionLane::InjectText(bool ime, vinput::client::Inje
     const std::scoped_lock lock(worker_mutex_);
     if (shutting_down_) {
       return DbusService::MethodResult::Failure(_("daemon is shutting down"));
+    }
+    if (order_in_flight_) {
+      return DbusService::MethodResult::Failure(
+          _("Voice input daemon is busy. Please wait for the current request to finish."));
     }
   }
 
@@ -642,11 +665,11 @@ void SessionLane::HandleWorkerCompleted(WorkerCompletedEvent& ev) {
 }
 
 void SessionLane::DrainIncomingAudio() {
-  if (deps_.audio_source == nullptr) {
+  auto* source = ActiveAudioSource();
+  if (source == nullptr) {
     return;
   }
-  deps_.audio_source->DrainAvailable(
-      [this](std::span<const int16_t> pcm) { HandleIncomingPcm(pcm); });
+  source->DrainAvailable([this](std::span<const int16_t> pcm) { HandleIncomingPcm(pcm); });
   if (phase_ == LanePhase::Recording && !UsesBufferedDelivery(attempt_.backend)) {
     FlushStreamingChunks();
   }
@@ -656,7 +679,7 @@ void SessionLane::WarnClippedHeadIfNeeded() {
   if (!attempt_.first_non_silent_at.has_value()) {
     attempt_.first_non_silent_at = Clock::now();
   }
-  if (deps_.warn_on_clipped_head && !attempt_.clipped_head_warned) {
+  if (attempt_.warn_on_clipped_head && !attempt_.clipped_head_warned) {
     attempt_.clipped_head_warned = true;
     VLOG_WARN("first audio buffer already contains speech-level energy; head may be clipped");
   }
@@ -827,14 +850,15 @@ void SessionLane::LogHeadGapMetrics(std::size_t total_samples, std::size_t dropp
 }
 
 std::size_t SessionLane::DrainTailOnStop() {
-  if (deps_.audio_source == nullptr) {
+  auto* source = ActiveAudioSource();
+  if (source == nullptr) {
     return 0;
   }
-  const std::size_t dropped_samples = deps_.audio_source->DroppedSamples();
+  const std::size_t dropped_samples = source->DroppedSamples();
   if (dropped_samples > 0) {
     VLOG_WARN("capture audio queue dropped {} samples due to overflow", dropped_samples);
   }
-  const auto tail = deps_.audio_source->StopAndDrain();
+  const auto tail = source->StopAndDrain();
   if (tail.empty()) {
     return dropped_samples;
   }
@@ -935,8 +959,10 @@ void SessionLane::TransitionToIdle(bool emit_status) {
 }
 
 void SessionLane::FailActiveAttempt(const std::string& error_message, bool abort_capture) {
-  if (abort_capture && deps_.audio_source != nullptr) {
-    deps_.audio_source->Abort();
+  if (abort_capture) {
+    if (auto* source = ActiveAudioSource(); source != nullptr) {
+      source->Abort();
+    }
   }
   RestoreDuckerIfNeeded();
   RetireSession(std::move(attempt_.asr_session));
@@ -1004,6 +1030,7 @@ void SessionLane::WorkerMain() {
         if (auto* order_task = std::get_if<ProcessOrderTask>(&*task)) {
           // Register shutdown handles inside the same locked interval that claims the task;
           // otherwise Shutdown could miss both the pending task and the in-flight session.
+          order_in_flight_ = true;
           in_flight_session_ = order_task->session;
           in_flight_cancel_flag_ = order_task->cancel_flag;
         }
@@ -1094,7 +1121,9 @@ void SessionLane::ExecuteProcessOrder(ProcessOrderTask task) {
   try {
     recognition_ok = RunRecognitionOnWorker(task, &recognition_error);
     task.session.reset();
-    if (recognition_ok && !task.postprocess_request.text.empty() && deps_.run_postprocess) {
+    const bool cancelled = task.cancel_flag && task.cancel_flag->load(std::memory_order_acquire);
+    if (recognition_ok && !cancelled && !task.postprocess_request.text.empty() &&
+        deps_.run_postprocess) {
       pipeline_result = deps_.run_postprocess(
           task.postprocess_request, task.settings,
           [this, token = task.token] { PostInboxEvent(EnterPostprocessingEvent{.token = token}); },
@@ -1115,6 +1144,7 @@ void SessionLane::ExecuteProcessOrder(ProcessOrderTask task) {
     const std::scoped_lock lock(worker_mutex_);
     in_flight_session_.reset();
     in_flight_cancel_flag_.reset();
+    order_in_flight_ = false;
   }
 
   PostInboxEvent(WorkerCompletedEvent{
@@ -1123,6 +1153,38 @@ void SessionLane::ExecuteProcessOrder(ProcessOrderTask task) {
       .recognition_error = std::move(recognition_error),
       .pipeline_result = std::move(pipeline_result),
   });
+}
+
+void SessionLane::AbortActiveAttempt() {
+  if (phase_ == LanePhase::Idle) {
+    return;
+  }
+
+  std::shared_ptr<vinput::daemon::asr::RecognitionSession> in_flight_session;
+  std::shared_ptr<std::atomic<bool>> in_flight_cancel;
+  {
+    const std::scoped_lock lock(worker_mutex_);
+    pending_task_.reset();
+    in_flight_session = in_flight_session_;
+    in_flight_cancel = in_flight_cancel_flag_;
+  }
+
+  if (auto* source = ActiveAudioSource(); source != nullptr) {
+    source->Abort();
+  }
+  RestoreDuckerIfNeeded();
+  RetireSession(std::move(attempt_.asr_session));
+  if (attempt_.cancel_flag) {
+    attempt_.cancel_flag->store(true, std::memory_order_release);
+  }
+  if (in_flight_cancel) {
+    in_flight_cancel->store(true, std::memory_order_release);
+  }
+  if (in_flight_session) {
+    in_flight_session->Interrupt();
+  }
+
+  TransitionToIdle(true);
 }
 
 void SessionLane::Shutdown() {
@@ -1136,6 +1198,10 @@ void SessionLane::Shutdown() {
     in_flight_cancel = in_flight_cancel_flag_;
   }
 
+  if (attempt_.audio_source != nullptr) {
+    attempt_.audio_source->SetNotifyFd(-1);
+    attempt_.audio_source->Abort();
+  }
   if (deps_.audio_source != nullptr) {
     deps_.audio_source->SetNotifyFd(-1);
     deps_.audio_source->Abort();
