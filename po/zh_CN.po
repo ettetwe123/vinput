@@ -2151,3 +2151,151 @@ msgstr "%zu 条热词无法被当前 BPE 词表完整编码，将部分退化为
 #: src/daemon/runtime/session_lane.cpp:877
 msgid "No audio signal captured. Check your microphone or switch source via 'vinput device list' and 'vinput device use'."
 msgstr "未采集到音频信号，请检查麦克风或使用 'vinput device list' 与 'vinput device use' 切换录音源。"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Simplified to Traditional (Hong Kong)"
+msgstr "简体转繁体（香港）"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Simplified to Traditional (Hong Kong phrases)"
+msgstr "简体转繁体（香港惯用词）"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Simplified to Traditional (Taiwan)"
+msgstr "简体转繁体（台湾）"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Simplified to Traditional (Taiwan phrases)"
+msgstr "简体转繁体（台湾惯用词）"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Simplified to Traditional (Standard)"
+msgstr "简体转繁体（标准）"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Traditional to Simplified"
+msgstr "繁体转简体"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Traditional (Hong Kong) to Simplified"
+msgstr "繁体（香港）转简体"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Traditional (Hong Kong phrases) to Simplified"
+msgstr "繁体（香港惯用词）转简体"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Traditional (Taiwan) to Simplified"
+msgstr "繁体（台湾）转简体"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Traditional (Taiwan phrases) to Simplified"
+msgstr "繁体（台湾惯用词）转简体"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Traditional to Hong Kong Standard"
+msgstr "繁体转香港标准"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Traditional to Taiwan Standard"
+msgstr "繁体转台湾标准"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Hong Kong Standard to Traditional"
+msgstr "香港标准转繁体"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Taiwan Standard to Traditional"
+msgstr "台湾标准转繁体"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Install the opencc package (e.g. pacman -S opencc or apt install opencc) to enable."
+msgstr "请安装 opencc 软件包（例如 pacman -S opencc 或 apt install opencc）以启用。"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Unknown conversion engine '%s'."
+msgstr "未知的转换引擎 '%s'。"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Invalid OpenCC profile '%s'."
+msgstr "无效的 OpenCC 配置 '%s'。"
+
+#: src/common/conversion/text_converter.cpp
+msgid "OpenCC binary not found in PATH; keeping original text."
+msgstr "在 PATH 中未找到 OpenCC 可执行文件；保留原文。"
+
+#: src/common/conversion/text_converter.cpp
+msgid "Failed to start OpenCC; keeping original text."
+msgstr "无法启动 OpenCC；保留原文。"
+
+#: src/common/conversion/text_converter.cpp
+msgid "OpenCC timed out; keeping original text."
+msgstr "OpenCC 执行超时；保留原文。"
+
+#: src/common/conversion/text_converter.cpp
+msgid "OpenCC exited with code %d for profile '%s'; keeping original text."
+msgstr "OpenCC 退出代码 %d（配置 '%s'）；保留原文。"
+
+#: src/common/conversion/text_converter.cpp
+msgid "OpenCC returned empty output; keeping original text."
+msgstr "OpenCC 返回空白输出；保留原文。"
+
+#: src/cli/config/register_conversion.cpp
+msgid "Manage post-processing text conversion"
+msgstr "管理后处理文本转换"
+
+#: src/cli/config/register_conversion.cpp
+msgid "Show conversion settings and detected engines"
+msgstr "显示转换设置及检测到的引擎"
+
+#: src/cli/config/register_conversion.cpp
+msgid "Set conversion engine and profile"
+msgstr "设置转换引擎和配置"
+
+#: src/cli/config/register_conversion.cpp
+msgid "Conversion engine ('none' or 'opencc')"
+msgstr "转换引擎（'none' 或 'opencc'）"
+
+#: src/cli/config/register_conversion.cpp
+msgid "Engine profile (e.g. 's2hk', 's2hkp', 's2twp')"
+msgstr "引擎配置（例如 's2hk'、's2hkp'、's2twp'）"
+
+#: src/cli/config/conversion_actions.cpp
+msgid "Active conversion engine: %s"
+msgstr "当前转换引擎：%s"
+
+#: src/cli/config/conversion_actions.cpp
+msgid "Active conversion profile: %s"
+msgstr "当前转换配置：%s"
+
+#: src/cli/config/conversion_actions.cpp
+msgid "ENGINE"
+msgstr "引擎"
+
+#: src/cli/config/conversion_actions.cpp
+msgid "BINARY"
+msgstr "可执行文件"
+
+#: src/cli/config/conversion_actions.cpp
+msgid "PROFILES"
+msgstr "配置数量"
+
+#: src/cli/config/conversion_actions.cpp
+msgid "Available"
+msgstr "可用"
+
+#: src/cli/config/conversion_actions.cpp
+msgid "Not installed"
+msgstr "未安装"
+
+#: src/cli/config/conversion_actions.cpp
+msgid "OpenCC binary was not found in PATH. Saving config anyway; install opencc to activate."
+msgstr "在 PATH 中未找到 OpenCC 可执行文件。仍会保存配置；请安装 opencc 以启用。"
+
+#: src/cli/config/conversion_actions.cpp
+msgid "Text conversion disabled. Restart daemon to apply changes."
+msgstr "已禁用文本转换。请重启守护进程以应用更改。"
+
+#: src/cli/config/conversion_actions.cpp
+msgid "Text conversion set to engine '%s' (profile '%s'). Restart daemon to apply changes."
+msgstr "文本转换已设置为引擎 '%s'（配置 '%s'）。请重启守护进程以应用更改。"

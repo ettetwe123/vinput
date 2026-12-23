@@ -1195,6 +1195,14 @@ Found %2 model(s).</source>
             <source>Detected: %1 (%2 profiles available)</source>
             <translation>已偵測：%1（%2 個可用配置）</translation>
         </message>
+        <message>
+            <source>&lt;b&gt;Text Conversion&lt;/b&gt;</source>
+            <translation>&lt;b&gt;文字轉換&lt;/b&gt;</translation>
+        </message>
+        <message>
+            <source>%1 (Unavailable)</source>
+            <translation>%1（無法使用）</translation>
+        </message>
     </context>
     <context>
         <name>vinput::gui::ResourcePage</name>

@@ -562,6 +562,11 @@ void LlmPage::updateConversionUiState(const std::string& preferred_profile) {
   comboConversionProfile_->clear();
 
   if (engine_id.empty() || engine_id == vinput::conversion::kEngineNone) {
+    if (!prev_profile.empty()) {
+      comboConversionProfile_->addItem(QString::fromStdString(prev_profile),
+                                       QString::fromStdString(prev_profile));
+      comboConversionProfile_->setCurrentIndex(0);
+    }
     comboConversionProfile_->setEnabled(false);
     lblConversionStatus_->setText(tr("Text conversion is disabled."));
     return;
@@ -576,6 +581,12 @@ void LlmPage::updateConversionUiState(const std::string& preferred_profile) {
   }
 
   if (matched == nullptr || !matched->available) {
+    if (!prev_profile.empty()) {
+      comboConversionProfile_->addItem(
+          tr("%1 (Unavailable)").arg(QString::fromStdString(prev_profile)),
+          QString::fromStdString(prev_profile));
+      comboConversionProfile_->setCurrentIndex(0);
+    }
     comboConversionProfile_->setEnabled(false);
     lblConversionStatus_->setText(
         matched != nullptr ? QString::fromStdString(matched->install_hint)
@@ -592,20 +603,24 @@ void LlmPage::updateConversionUiState(const std::string& preferred_profile) {
     comboConversionProfile_->addItem(display, QString::fromStdString(profile.id));
   }
 
-  comboConversionProfile_->setEnabled(comboConversionProfile_->count() > 0);
-
   int profile_idx = -1;
   if (!prev_profile.empty()) {
     profile_idx = comboConversionProfile_->findData(QString::fromStdString(prev_profile));
-  }
-  if (profile_idx < 0) {
+    if (profile_idx < 0) {
+      comboConversionProfile_->addItem(
+          tr("%1 (Unavailable)").arg(QString::fromStdString(prev_profile)),
+          QString::fromStdString(prev_profile));
+      profile_idx = comboConversionProfile_->count() - 1;
+    }
+  } else {
     profile_idx = comboConversionProfile_->findData(
         QString::fromUtf8(vinput::conversion::kDefaultOpenCcProfile.data(),
                           static_cast<int>(vinput::conversion::kDefaultOpenCcProfile.size())));
+    if (profile_idx < 0 && comboConversionProfile_->count() > 0) {
+      profile_idx = 0;
+    }
   }
-  if (profile_idx < 0 && comboConversionProfile_->count() > 0) {
-    profile_idx = 0;
-  }
+  comboConversionProfile_->setEnabled(comboConversionProfile_->count() > 0);
   if (profile_idx >= 0) {
     comboConversionProfile_->setCurrentIndex(profile_idx);
   }
