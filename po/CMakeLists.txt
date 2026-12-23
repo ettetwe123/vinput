@@ -1,25 +1,30 @@
 set(GETTEXT_PACKAGE "vinput")
 
-set(PO_FILES zh_CN.po)
+set(VINPUT_PO_LOCALES zh_CN zh_HK)
+set(VINPUT_BUILD_LOCALE_FILES)
 
-gettext_process_po_files(zh_CN ALL PO_FILES ${PO_FILES})
+foreach (LOCALE IN LISTS VINPUT_PO_LOCALES)
+  gettext_process_po_files(${LOCALE} ALL PO_FILES ${LOCALE}.po)
 
-set(VINPUT_BUILD_LOCALE_DIR "${CMAKE_BINARY_DIR}/locale/zh_CN/LC_MESSAGES")
-set(VINPUT_BUILD_LOCALE_FILE "${VINPUT_BUILD_LOCALE_DIR}/vinput.mo")
+  set(VINPUT_BUILD_LOCALE_DIR "${CMAKE_BINARY_DIR}/locale/${LOCALE}/LC_MESSAGES")
+  set(VINPUT_BUILD_LOCALE_FILE "${VINPUT_BUILD_LOCALE_DIR}/vinput.mo")
 
-add_custom_command(
-  OUTPUT ${VINPUT_BUILD_LOCALE_FILE}
-  COMMAND ${CMAKE_COMMAND} -E make_directory ${VINPUT_BUILD_LOCALE_DIR}
-  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_BINARY_DIR}/zh_CN.gmo ${VINPUT_BUILD_LOCALE_FILE}
-  DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/zh_CN.gmo
-  COMMENT "Copying CLI translations into build-tree locale directory"
-)
+  add_custom_command(
+    OUTPUT ${VINPUT_BUILD_LOCALE_FILE}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${VINPUT_BUILD_LOCALE_DIR}
+    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_BINARY_DIR}/${LOCALE}.gmo ${VINPUT_BUILD_LOCALE_FILE}
+    DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/${LOCALE}.gmo
+    COMMENT "Copying ${LOCALE} translations into build-tree locale directory"
+  )
 
-add_custom_target(gettext-translations ALL DEPENDS ${VINPUT_BUILD_LOCALE_FILE})
+  list(APPEND VINPUT_BUILD_LOCALE_FILES ${VINPUT_BUILD_LOCALE_FILE})
 
-install(
-  FILES ${CMAKE_CURRENT_BINARY_DIR}/zh_CN.gmo
-  DESTINATION ${CMAKE_INSTALL_LOCALEDIR}/zh_CN/LC_MESSAGES
-  RENAME vinput.mo
-  COMPONENT core
-)
+  install(
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/${LOCALE}.gmo
+    DESTINATION ${CMAKE_INSTALL_LOCALEDIR}/${LOCALE}/LC_MESSAGES
+    RENAME vinput.mo
+    COMPONENT core
+  )
+endforeach ()
+
+add_custom_target(gettext-translations ALL DEPENDS ${VINPUT_BUILD_LOCALE_FILES})

@@ -52,7 +52,10 @@ configure_file(
   "${CMAKE_CURRENT_SOURCE_DIR}/vinput-gui.desktop.in" "${VINPUT_GUI_DESKTOP_FILE}" @ONLY
 )
 
-set(VINPUT_GUI_TS ${CMAKE_SOURCE_DIR}/translations/zh_CN.ts)
+set(VINPUT_GUI_TS
+    ${CMAKE_SOURCE_DIR}/translations/zh_CN.ts
+    ${CMAKE_SOURCE_DIR}/translations/zh_HK.ts
+)
 
 if (QT_LINGUIST_FOUND)
   if (VINPUT_QT_VERSION_MAJOR EQUAL 6)
@@ -66,13 +69,18 @@ else ()
                                      lrelease-qt5 lrelease
   )
   if (VINPUT_LRELEASE_EXECUTABLE)
-    set(VINPUT_GUI_QM ${CMAKE_CURRENT_BINARY_DIR}/zh_CN.qm)
-    add_custom_command(
-      OUTPUT ${VINPUT_GUI_QM}
-      COMMAND ${VINPUT_LRELEASE_EXECUTABLE} ${VINPUT_GUI_TS} -qm ${VINPUT_GUI_QM}
-      DEPENDS ${VINPUT_GUI_TS}
-      VERBATIM
-    )
+    set(VINPUT_GUI_QM)
+    foreach (TS_FILE IN LISTS VINPUT_GUI_TS)
+      get_filename_component(TS_NAME "${TS_FILE}" NAME_WE)
+      set(QM_FILE "${CMAKE_CURRENT_BINARY_DIR}/${TS_NAME}.qm")
+      add_custom_command(
+        OUTPUT ${QM_FILE}
+        COMMAND ${VINPUT_LRELEASE_EXECUTABLE} ${TS_FILE} -qm ${QM_FILE}
+        DEPENDS ${TS_FILE}
+        VERBATIM
+      )
+      list(APPEND VINPUT_GUI_QM ${QM_FILE})
+    endforeach ()
   else ()
     message(
       WARNING
