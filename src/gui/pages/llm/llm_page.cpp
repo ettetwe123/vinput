@@ -19,9 +19,11 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QString>
 #include <QStringList>
+#include <QTabWidget>
 #include <QTextEdit>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -40,6 +42,7 @@
 
 #include "common/config/core_config_types.h"
 #include "common/config/core_config_view.h"
+#include "common/conversion/text_converter.h"
 #include "common/json/json_access.h"
 #include "common/llm/provider_model_cache.h"
 #include "common/registry/registry_i18n.h"
@@ -393,9 +396,16 @@ template <typename Action> bool MutateSceneConfig(QWidget* parent, Action&& acti
 } // namespace
 
 LlmPage::LlmPage(QWidget* parent)
-    : QWidget(parent), listProviders_(new QListWidget()), listAdapters_(new QListWidget()),
-      listScenes_(new QListWidget()) {
-  auto* layout = new QVBoxLayout(this);
+    : QWidget(parent), postProcessTabs_(new QTabWidget(this)), listProviders_(new QListWidget()),
+      listAdapters_(new QListWidget()), listScenes_(new QListWidget()),
+      comboConversionEngine_(new QComboBox()), comboConversionProfile_(new QComboBox()),
+      lblConversionStatus_(new QLabel()), btnRedetectConversion_(new QPushButton(tr("Re-detect"))) {
+  auto* rootLayout = new QVBoxLayout(this);
+  rootLayout->addWidget(postProcessTabs_);
+
+  // Subtab 1: LLM (Providers, Adapters, Scenes)
+  auto* llmTab = new QWidget(this);
+  auto* layout = new QVBoxLayout(llmTab);
 
   layout->addWidget(new QLabel(tr("<b>Providers</b>")));
   auto* listLayout = new QHBoxLayout();
@@ -446,6 +456,36 @@ LlmPage::LlmPage(QWidget* parent)
   sceneLayout->addLayout(sceneBtnLayout);
   layout->addLayout(sceneLayout);
 
+  postProcessTabs_->addTab(llmTab, tr("LLM"));
+
+  // Subtab 2: Text Conversion (Chinese Script Conversion)
+  auto* conversionTab = new QWidget(this);
+  auto* convRootLayout = new QVBoxLayout(conversionTab);
+  convRootLayout->addWidget(new QLabel(tr("<b>Text Conversion</b>")));
+
+  auto* convDesc = new QLabel(
+      tr("Automatically convert recognized text after speech recognition (and LLM rewriting, if "
+         "enabled). Works offline with system-installed conversion engines such as OpenCC."));
+  convDesc->setWordWrap(true);
+  convRootLayout->addWidget(convDesc);
+
+  auto* convForm = new QFormLayout();
+  convForm->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+
+  auto* engineRow = new QHBoxLayout();
+  engineRow->addWidget(comboConversionEngine_, 1);
+  engineRow->addWidget(btnRedetectConversion_);
+  convForm->addRow(tr("Engine:"), engineRow);
+  convForm->addRow(tr("Profile:"), comboConversionProfile_);
+
+  lblConversionStatus_->setWordWrap(true);
+  convForm->addRow(tr("Status:"), lblConversionStatus_);
+
+  convRootLayout->addLayout(convForm);
+  convRootLayout->addStretch();
+
+  postProcessTabs_->addTab(conversionTab, tr("Conversion"));
+
   connect(btnLlmAdd_, &QPushButton::clicked, this, &LlmPage::onLlmAdd);
   connect(btnLlmEdit_, &QPushButton::clicked, this, &LlmPage::onLlmEdit);
   connect(btnLlmRemove_, &QPushButton::clicked, this, &LlmPage::onLlmRemove);
@@ -457,17 +497,142 @@ LlmPage::LlmPage(QWidget* parent)
   connect(btnSceneEdit_, &QPushButton::clicked, this, &LlmPage::onSceneEdit);
   connect(btnSceneRemove_, &QPushButton::clicked, this, &LlmPage::onSceneRemove);
   connect(btnSceneSetActive_, &QPushButton::clicked, this, &LlmPage::onSceneSetActive);
+  connect(comboConversionEngine_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+          &LlmPage::onConversionEngineChanged);
+  connect(btnRedetectConversion_, &QPushButton::clicked, this, &LlmPage::onConversionRedetect);
   connect(&I18nCache::Get(), &I18nCache::mapUpdated, this, &LlmPage::refreshAdapterList);
 
   QTimer::singleShot(0, this, &LlmPage::refreshAdapterList);
   QTimer::singleShot(0, this, &LlmPage::refreshLlmList);
   QTimer::singleShot(0, this, &LlmPage::refreshSceneList);
+  QTimer::singleShot(0, this, &LlmPage::refreshConversionSettings);
 }
 
 void LlmPage::reload() {
   refreshLlmList();
   refreshAdapterList();
   refreshSceneList();
+  refreshConversionSettings();
+}
+
+std::string LlmPage::conversionEngine() const {
+  const QVariant data = comboConversionEngine_->currentData();
+  if (!data.isValid()) {
+    return std::string(vinput::conversion::kEngineNone);
+  }
+  return data.toString().toStdString();
+}
+
+std::string LlmPage::conversionProfile() const {
+  const QVariant data = comboConversionProfile_->currentData();
+  if (!data.isValid()) {
+    return {};
+  }
+  return data.toString().toStdString();
+}
+
+void LlmPage::populateConversionControls(const std::string& selected_engine,
+                                         const std::string& selected_profile) {
+  detectedEngines_ = vinput::conversion::DetectEngines();
+
+  const QSignalBlocker blocker(comboConversionEngine_);
+  comboConversionEngine_->clear();
+  comboConversionEngine_->addItem(tr("Disabled"),
+                                  QString::fromUtf8(vinput::conversion::kEngineNone.data(),
+                                                    static_cast<int>(vinput::conversion::kEngineNone.size())));
+
+  for (const auto& engine : detectedEngines_) {
+    const QString label = engine.available
+                              ? QString::fromStdString(engine.label)
+                              : tr("%1 (Not installed)").arg(QString::fromStdString(engine.label));
+    comboConversionEngine_->addItem(label, QString::fromStdString(engine.id));
+  }
+
+  const int idx = comboConversionEngine_->findData(QString::fromStdString(selected_engine));
+  comboConversionEngine_->setCurrentIndex(idx >= 0 ? idx : 0);
+
+  updateConversionUiState(selected_profile);
+}
+
+void LlmPage::updateConversionUiState(const std::string& preferred_profile) {
+  const std::string engine_id = conversionEngine();
+  const std::string prev_profile = preferred_profile.empty() ? conversionProfile() : preferred_profile;
+
+  const QSignalBlocker blocker(comboConversionProfile_);
+  comboConversionProfile_->clear();
+
+  if (engine_id.empty() || engine_id == vinput::conversion::kEngineNone) {
+    comboConversionProfile_->setEnabled(false);
+    lblConversionStatus_->setText(tr("Text conversion is disabled."));
+    return;
+  }
+
+  const vinput::conversion::EngineInfo* matched = nullptr;
+  for (const auto& engine : detectedEngines_) {
+    if (engine.id == engine_id) {
+      matched = &engine;
+      break;
+    }
+  }
+
+  if (matched == nullptr || !matched->available) {
+    comboConversionProfile_->setEnabled(false);
+    lblConversionStatus_->setText(
+        matched != nullptr ? QString::fromStdString(matched->install_hint)
+                           : tr("Selected conversion engine is not available."));
+    return;
+  }
+
+  for (const auto& profile : matched->profiles) {
+    const QString display =
+        profile.label == profile.id
+            ? QString::fromStdString(profile.id)
+            : QString("%1 (%2)").arg(QString::fromStdString(profile.label),
+                                     QString::fromStdString(profile.id));
+    comboConversionProfile_->addItem(display, QString::fromStdString(profile.id));
+  }
+
+  comboConversionProfile_->setEnabled(comboConversionProfile_->count() > 0);
+
+  int profile_idx = -1;
+  if (!prev_profile.empty()) {
+    profile_idx = comboConversionProfile_->findData(QString::fromStdString(prev_profile));
+  }
+  if (profile_idx < 0) {
+    profile_idx = comboConversionProfile_->findData(
+        QString::fromUtf8(vinput::conversion::kDefaultOpenCcProfile.data(),
+                          static_cast<int>(vinput::conversion::kDefaultOpenCcProfile.size())));
+  }
+  if (profile_idx < 0 && comboConversionProfile_->count() > 0) {
+    profile_idx = 0;
+  }
+  if (profile_idx >= 0) {
+    comboConversionProfile_->setCurrentIndex(profile_idx);
+  }
+
+  if (matched->profiles.empty()) {
+    lblConversionStatus_->setText(
+        tr("Detected %1, but no OpenCC profile (.json) files were found.")
+            .arg(QString::fromStdString(matched->binary_path)));
+  } else {
+    lblConversionStatus_->setText(
+        tr("Detected: %1 (%2 profiles available)")
+            .arg(QString::fromStdString(matched->binary_path))
+            .arg(matched->profiles.size()));
+  }
+}
+
+void LlmPage::refreshConversionSettings() {
+  const CoreConfig config = ConfigManager::Get().Load();
+  populateConversionControls(config.conversion.engine, config.conversion.profile);
+}
+
+void LlmPage::onConversionEngineChanged() {
+  updateConversionUiState();
+}
+
+void LlmPage::onConversionRedetect() {
+  populateConversionControls(conversionEngine(), conversionProfile());
 }
 
 void LlmPage::refreshLlmList() {

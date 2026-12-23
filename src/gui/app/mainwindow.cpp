@@ -71,7 +71,7 @@ MainWindow::MainWindow(QWidget* parent)
 
   tabWidget_->addTab(controlPage_, tr("Control"));
   tabWidget_->addTab(resourcePage_, tr("Resources"));
-  tabWidget_->addTab(llmPage_, tr("LLM"));
+  tabWidget_->addTab(llmPage_, tr("Post-Processing"));
 #if VINPUT_ENABLE_LOCAL_ASR
   tabWidget_->addTab(hotwordPage_, tr("Hotwords"));
 #endif
@@ -130,6 +130,17 @@ void MainWindow::onSaveClicked() {
 #endif
   config.global.duckOutputWhileRecording = controlPage_->duckOutputEnabled();
   config.global.duckOutputVolume = controlPage_->duckOutputVolume();
+
+  // Save post-processing text conversion settings
+  config.conversion.engine = llmPage_->conversionEngine();
+  config.conversion.profile = llmPage_->conversionProfile();
+  if (config.conversion.engine == "opencc" && config.conversion.profile.empty()) {
+    QMessageBox::warning(
+        this, tr("Error"),
+        tr("OpenCC is not installed or has no available profiles. Install OpenCC or select "
+           "Disabled."));
+    return;
+  }
 
 #if VINPUT_ENABLE_LOCAL_ASR
   // Save hotwords

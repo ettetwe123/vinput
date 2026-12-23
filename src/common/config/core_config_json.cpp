@@ -114,6 +114,11 @@ struct ScenesWire {
   std::optional<std::vector<SceneWire>> definitions;
 };
 
+struct ConversionWire {
+  std::optional<std::string> engine;
+  std::optional<std::string> profile;
+};
+
 struct CoreConfigWire {
   std::optional<glz::json_t> version;
   std::optional<RegistryWire> registry;
@@ -121,6 +126,7 @@ struct CoreConfigWire {
   std::optional<AsrWire> asr;
   std::optional<LlmWire> llm;
   std::optional<ScenesWire> scenes;
+  std::optional<ConversionWire> conversion;
   std::optional<std::vector<ClientSpecWire>> triggers;
   std::optional<std::vector<ClientSpecWire>> receivers;
 };
@@ -469,6 +475,24 @@ ScenesWire ToWire(const CoreConfig::Scenes& scenes) {
   return wire;
 }
 
+void FromWire(const ConversionWire& wire, CoreConfig::Conversion* conversion) {
+  if (wire.engine.has_value()) {
+    conversion->engine = *wire.engine;
+  }
+  if (wire.profile.has_value()) {
+    conversion->profile = *wire.profile;
+  }
+}
+
+ConversionWire ToWire(const CoreConfig::Conversion& conversion) {
+  ConversionWire wire;
+  wire.engine = conversion.engine;
+  if (!conversion.profile.empty()) {
+    wire.profile = conversion.profile;
+  }
+  return wire;
+}
+
 CoreConfigWire ToWire(const CoreConfig& config) {
   CoreConfigWire wire;
   wire.version = glz::json_t(config.version);
@@ -477,6 +501,7 @@ CoreConfigWire ToWire(const CoreConfig& config) {
   wire.asr = ToWire(config.asr);
   wire.llm = ToWire(config.llm);
   wire.scenes = ToWire(config.scenes);
+  wire.conversion = ToWire(config.conversion);
   if (!config.triggers.empty()) {
     wire.triggers.emplace();
     wire.triggers->reserve(config.triggers.size());
@@ -568,11 +593,17 @@ template <> struct glz::meta<ScenesWire> {
       object("active_scene", &T::active_scene, "definitions", &T::definitions);
 };
 
+template <> struct glz::meta<ConversionWire> {
+  using T = ConversionWire;
+  static constexpr auto value = object("engine", &T::engine, "profile", &T::profile);
+};
+
 template <> struct glz::meta<CoreConfigWire> {
   using T = CoreConfigWire;
   static constexpr auto value = object(
       "version", &T::version, "registry", &T::registry, "global", &T::global, "asr", &T::asr, "llm",
-      &T::llm, "scenes", &T::scenes, "triggers", &T::triggers, "receivers", &T::receivers);
+      &T::llm, "scenes", &T::scenes, "conversion", &T::conversion, "triggers", &T::triggers,
+      "receivers", &T::receivers);
 };
 
 std::string CoreConfigToJson(const CoreConfig& config) {
@@ -677,6 +708,7 @@ bool CoreConfigFromJson(std::string_view text, CoreConfig* config, std::string* 
   ParseSection<GlobalWire>(root, "global", &parsed.global);
   ParseSection<LlmWire>(root, "llm", &parsed.llm);
   ParseSection<ScenesWire>(root, "scenes", &parsed.scenes);
+  ParseSection<ConversionWire>(root, "conversion", &parsed.conversion);
   ParseSection<AsrWire>(root, "asr", &parsed.asr);
   ParseClientSpecs(root, "triggers", &parsed.triggers);
   ParseClientSpecs(root, "receivers", &parsed.receivers);

@@ -8,6 +8,7 @@ set(VINPUT_CONFIG_SOURCES
     config/core_config_json.cpp
     config/config_router.cpp
     config/config_migration.cpp
+    conversion/text_converter.cpp
     scene/postprocess_scene.cpp
     llm/provider_model_cache.cpp
     client/client_manager.cpp

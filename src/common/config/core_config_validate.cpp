@@ -109,6 +109,28 @@ bool ValidateScenesConfig(const CoreConfig& config, std::string* error) {
   return true;
 }
 
+bool IsSafeProfileName(std::string_view profile) {
+  if (profile.empty()) {
+    return false;
+  }
+  if (profile.find('/') != std::string_view::npos || profile.find('\\') != std::string_view::npos ||
+      profile.find("..") != std::string_view::npos) {
+    return false;
+  }
+  return true;
+}
+
+bool ValidateConversionConfig(const CoreConfig& config, std::string* error) {
+  const auto& conv = config.conversion;
+  if (conv.engine != "none" && conv.engine != "opencc") {
+    return SetError(error, "Unknown conversion engine '" + conv.engine + "'.");
+  }
+  if (conv.engine == "opencc" && !IsSafeProfileName(conv.profile)) {
+    return SetError(error, "Invalid OpenCC profile '" + conv.profile + "'.");
+  }
+  return true;
+}
+
 } // namespace
 
 bool ValidateCoreConfig(const CoreConfig& config, std::string* error) {
@@ -125,6 +147,10 @@ bool ValidateCoreConfig(const CoreConfig& config, std::string* error) {
   }
 
   if (!ValidateScenesConfig(config, error)) {
+    return false;
+  }
+
+  if (!ValidateConversionConfig(config, error)) {
     return false;
   }
 

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cctype>
 #include <iostream>
 #include <iterator>
 #include <set>
@@ -11,6 +12,7 @@
 #include "common/config/core_config.h"
 #include "common/config/core_config_types.h"
 #include "common/scene/postprocess_scene.h"
+#include "common/utils/string_utils.h"
 
 namespace {
 
@@ -251,6 +253,15 @@ void NormalizeScenesSection(CoreConfig::Scenes* scenes) {
   }
 }
 
+void NormalizeConversionSection(CoreConfig::Conversion* conversion) {
+  std::string engine(vinput::str::Trim(conversion->engine));
+  std::ranges::transform(engine, engine.begin(), [](unsigned char ch) {
+    return static_cast<char>(std::tolower(ch));
+  });
+  conversion->engine = engine.empty() ? "none" : std::move(engine);
+  conversion->profile = std::string(vinput::str::Trim(conversion->profile));
+}
+
 } // namespace
 
 void NormalizeCoreConfig(CoreConfig* config) {
@@ -265,4 +276,5 @@ void NormalizeCoreConfig(CoreConfig* config) {
   NormalizeClientsSection(&config->triggers, &config->receivers);
   NormalizeAsrSection(&config->asr);
   NormalizeScenesSection(&config->scenes);
+  NormalizeConversionSection(&config->conversion);
 }

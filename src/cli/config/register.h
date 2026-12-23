@@ -20,6 +20,7 @@ void RegisterProviderCommands(CLI::App& app, CliAction* action);
 void RegisterLlmCommands(CLI::App& app, CliAction* action);
 void RegisterAdapterCommands(CLI::App& app, CliAction* action);
 void RegisterSceneCommands(CLI::App& app, CliAction* action);
+void RegisterConversionCommands(CLI::App& app, CliAction* action);
 void RegisterConfigCommands(CLI::App& app, CliAction* action);
 
 } // namespace vinput::cli::config

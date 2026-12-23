@@ -22,12 +22,14 @@ add_library(
   control/client_actions.cpp
   config/asr_actions.cpp
   config/config_actions.cpp
+  config/conversion_actions.cpp
   config/device_actions.cpp
   config/init_actions.cpp
   config/llm_actions.cpp
   config/register.cpp
   config/register_asr.cpp
   config/register_config.cpp
+  config/register_conversion.cpp
   config/register_device.cpp
   config/register_init.cpp
   config/register_llm.cpp

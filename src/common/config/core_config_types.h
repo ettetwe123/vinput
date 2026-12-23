@@ -117,6 +117,11 @@ struct CoreConfig {
     std::vector<vinput::scene::Definition> definitions;
   } scenes;
 
+  struct Conversion {
+    std::string engine{"none"};
+    std::string profile;
+  } conversion;
+
   // Managed pipe clients, split by domain role (see client-protocol.md).
   std::vector<ClientSpec> triggers;
   std::vector<ClientSpec> receivers;

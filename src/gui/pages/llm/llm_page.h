@@ -1,13 +1,18 @@
 #pragma once
 
+#include <QComboBox>
+#include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
 #include <QString>
+#include <QTabWidget>
 #include <QWidget>
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
+#include "common/conversion/text_converter.h"
 #include "common/scene/postprocess_scene.h"
 
 namespace vinput::gui {
@@ -19,6 +24,8 @@ public:
   explicit LlmPage(QWidget* parent = nullptr);
 
   void reload();
+  [[nodiscard]] std::string conversionEngine() const;
+  [[nodiscard]] std::string conversionProfile() const;
 
 private:
   // Shared tail of the add/edit/remove scene actions: persist through
@@ -36,6 +43,11 @@ private:
   };
 
   [[nodiscard]] std::optional<SceneSelection> selectedScene() const;
+  void populateConversionControls(const std::string& selected_engine,
+                                  const std::string& selected_profile);
+  void updateConversionUiState(const std::string& preferred_profile = {});
+
+  QTabWidget* postProcessTabs_;
 
   QListWidget* listProviders_;
   QPushButton* btnLlmAdd_;
@@ -53,6 +65,12 @@ private:
   QPushButton* btnSceneRemove_;
   QPushButton* btnSceneSetActive_;
 
+  QComboBox* comboConversionEngine_;
+  QComboBox* comboConversionProfile_;
+  QLabel* lblConversionStatus_;
+  QPushButton* btnRedetectConversion_;
+  std::vector<vinput::conversion::EngineInfo> detectedEngines_;
+
 signals:
   void configChanged();
 
@@ -60,6 +78,9 @@ private slots:
   void refreshLlmList();
   void refreshAdapterList();
   void refreshSceneList();
+  void refreshConversionSettings();
+  void onConversionEngineChanged();
+  void onConversionRedetect();
   void onLlmAdd();
   void onLlmEdit();
   void onLlmRemove();

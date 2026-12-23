@@ -18,6 +18,7 @@ void RegisterConfigCli(CLI::App& app, CliAction* action) {
   RegisterAdapterCommands(app, action);
   RegisterDeviceCommands(app, action);
   RegisterSceneCommands(app, action);
+  RegisterConversionCommands(app, action);
   RegisterConfigCommands(app, action);
 }
 

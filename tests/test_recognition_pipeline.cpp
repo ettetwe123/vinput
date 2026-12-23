@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "common/config/core_config_types.h"
+#include "common/conversion/text_converter.h"
 #include "common/registry/registry_i18n.h"
 #include "common/scene/postprocess_scene.h"
 #include "common/utils/path_utils.h"
@@ -223,6 +224,38 @@ void TestLoadCachedTitleToleratesDirectoryCachePath() {
          "LoadCachedTitle must not throw on directory cache path and must fall back to id");
 }
 
+void TestPipelineConversionFallbackAndLiveOpenCc() {
+  PostProcessor processor;
+  const RecognitionPipeline pipeline(&processor);
+
+  CoreConfig config{};
+  vinput::scene::Definition scene;
+  scene.id = "raw_conv";
+  scene.llm_max_candidates = 0;
+  config.scenes.definitions.push_back(scene);
+  config.scenes.activeScene = "raw_conv";
+  config.conversion.engine = "opencc";
+  config.conversion.profile = "../invalid";
+
+  PostprocessRequest req;
+  req.text = "简体中文";
+  req.scene_id = "raw_conv";
+  req.is_command = false;
+
+  const auto fallback = pipeline.Process(req, config);
+  Expect(fallback.payload.commitText == "简体中文",
+         "Invalid conversion profile must fall back to original commitText");
+  Expect(!fallback.errors.empty(), "Invalid conversion profile must append warning");
+
+  if (!vinput::conversion::FindExecutableInPath("opencc").empty()) {
+    config.conversion.profile = "s2hk";
+    const auto converted = pipeline.Process(req, config);
+    Expect(converted.errors.empty(), "Valid OpenCC s2hk conversion must not error");
+    Expect(converted.payload.commitText == "簡體中文",
+           "Pipeline must convert Raw scene output via OpenCC s2hk");
+  }
+}
+
 } // namespace
 
 int main() {
@@ -236,6 +269,7 @@ int main() {
   TestMissingBuiltinSceneUsesDisplayLabel();
   TestLoadLocalAsrModelContextUsesLocalizedProviderTitle();
   TestLoadCachedTitleToleratesDirectoryCachePath();
+  TestPipelineConversionFallbackAndLiveOpenCc();
 
   std::cout << "All RecognitionPipeline tests passed!\n";
   return 0;

@@ -4,12 +4,16 @@
 #include <cstddef>
 #include <fmt/printf.h>
 #include <functional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
+#include "common/asr/recognition_result.h"
 #include "common/config/core_config_types.h"
 #include "common/config/core_config_view.h"
+#include "common/conversion/text_converter.h"
 #include "common/i18n.h"
 #include "common/scene/postprocess_scene.h"
 #include "common/utils/debug_log.h"
@@ -79,6 +83,50 @@ InvokePostProcessor(const PostprocessRequest& request, const vinput::scene::Defi
   return output;
 }
 
+void ApplyTextConversion(RecognitionPipelineResult* output,
+                         const CoreConfig::Conversion& conversion) {
+  if (output == nullptr || conversion.engine.empty() ||
+      conversion.engine == vinput::conversion::kEngineNone) {
+    return;
+  }
+
+  bool warning_recorded = false;
+  auto record_warning = [&](std::string warning) {
+    if (!warning.empty() && !warning_recorded) {
+      output->errors.push_back(std::move(warning));
+      warning_recorded = true;
+    }
+  };
+
+  if (!output->payload.commitText.empty()) {
+    auto res = vinput::conversion::ConvertText(output->payload.commitText, conversion);
+    output->payload.commitText = std::move(res.text);
+    record_warning(std::move(res.warning));
+  }
+
+  if (!output->payload.candidates.empty()) {
+    std::vector<vinput::result::Candidate> converted_candidates;
+    converted_candidates.reserve(output->payload.candidates.size());
+    std::set<std::string> seen;
+
+    for (auto& cand : output->payload.candidates) {
+      if (cand.source == vinput::result::kSourceCancel) {
+        converted_candidates.push_back(std::move(cand));
+        continue;
+      }
+      if (!cand.text.empty()) {
+        auto res = vinput::conversion::ConvertText(cand.text, conversion);
+        cand.text = std::move(res.text);
+        record_warning(std::move(res.warning));
+      }
+      if (seen.insert(cand.text).second) {
+        converted_candidates.push_back(std::move(cand));
+      }
+    }
+    output->payload.candidates = std::move(converted_candidates);
+  }
+}
+
 } // namespace
 
 RecognitionPipeline::RecognitionPipeline(PostProcessor* post_processor)
@@ -135,10 +183,11 @@ RecognitionPipeline::Process(const PostprocessRequest& request, const CoreConfig
 
   LogRecognizedText(request.text, request.is_command, request.scene_id);
 
-  if (request.is_command) {
-    return ProcessCommand(request, settings, on_enter_postprocessing, cancel_flag);
-  }
-  return ProcessDictation(request, settings, on_enter_postprocessing, cancel_flag);
+  output = request.is_command
+               ? ProcessCommand(request, settings, on_enter_postprocessing, cancel_flag)
+               : ProcessDictation(request, settings, on_enter_postprocessing, cancel_flag);
+  ApplyTextConversion(&output, settings.conversion);
+  return output;
 }
 
 } // namespace vinput::daemon::runtime
